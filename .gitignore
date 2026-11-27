@@ -5,6 +5,8 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.development
+functions/lib/
 service-account*.json
 *-credentials.json
 .secret
