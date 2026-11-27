@@ -10,8 +10,9 @@ Not done, and not simulated:
 - Cloud Tasks and Cloud Scheduler
 - Secret Manager binding
 - Playwright end-to-end tests
-- Rules tests against the emulator until Java 21 is available
-- A live Gemini run, unless both server variables are set and a real site is fetched
+- A live Gemini extraction. The sanitizer is unit-tested, and a real crawl stores page excerpts, but no model call has been made because `GEMINI_API_KEY` and `GEMINI_MODEL` are unset
+
+Emulator tests cover Firestore rules, Storage rules, cross-organisation callables, role differences, and invite join, mismatch, reuse, and expiry. Run them with `npm run test:emulator`. They use a separate emulator suite so they do not wipe the app on ports 8080 and 9099.
 
 ## Phase 2
 

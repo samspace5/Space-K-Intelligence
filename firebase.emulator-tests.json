@@ -1,0 +1,27 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", ".git", "src", "*.md"]
+    }
+  ],
+  "firestore": {
+    "rules": "firebase/firestore.rules",
+    "indexes": "firebase/firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "firebase/storage.rules"
+  },
+  "emulators": {
+    "auth": { "port": 19099 },
+    "functions": { "port": 15001 },
+    "firestore": { "port": 18080 },
+    "storage": { "port": 19199 },
+    "hub": { "port": 14400 },
+    "logging": { "port": 14500 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

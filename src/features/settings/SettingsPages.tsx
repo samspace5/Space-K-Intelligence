@@ -70,7 +70,7 @@ export function TeamPage() {
   if (!allowed) return <EmptyState title="Team management is limited" body="Only an owner or admin can invite or remove members." />;
   return (
     <div className="grid gap-6">
-      <Banner>Invites are stored here. No email is sent, because no delivery provider is connected. The person joins when they sign in with this address.</Banner>
+      <Banner>Invites are stored for 7 days and are not emailed. There is no invite link. Tell the person to register or sign in with this exact address. A different address cannot use the invite, and an accepted or expired invite cannot be used again.</Banner>
       <form
         className="grid gap-3 md:grid-cols-[1fr_10rem_auto]"
         onSubmit={form.handleSubmit(async (values) => {

@@ -1,4 +1,4 @@
-import { onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { canViewBilling } from "../../shared/src/permissions";
 import { callableOptions, parseInput, requireUser } from "./admin";
@@ -21,7 +21,7 @@ export const getIntegrationStatus = onCall(callableOptions(), async (request) =>
   const input = parseInput(z.object({ orgId: orgIdSchema }), request.data);
   const role = await membershipRole(input.orgId, user.uid);
   if (!canViewBilling(role)) {
-    return { scope: "hidden" as const, providers: [] as const };
+    throw new HttpsError("permission-denied", "Only an owner or admin can view integration status.");
   }
   return {
     scope: "deployment" as const,

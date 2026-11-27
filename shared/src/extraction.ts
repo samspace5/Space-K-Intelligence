@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { containsInstructionOverride } from "./invites";
 import {
   BUSINESS_MODELS,
   CONFIDENCE_LEVELS,
@@ -105,6 +106,7 @@ export function buildExtractionUserText(pages: Array<{ url: string; text: string
 type Cited = { value: string; evidence: string; confidence: "low" | "medium" | "high"; sourceUrl: string };
 
 function citationAccepted(cited: Cited, crawled: Set<string>) {
+  if (containsInstructionOverride(cited.value) || containsInstructionOverride(cited.evidence)) return false;
   return cited.value.trim().length > 0 && cited.evidence.trim().length >= 12 && crawled.has(cited.sourceUrl);
 }
 
@@ -158,6 +160,7 @@ export function sanitizeExtraction(raw: ModelOutput, crawledUrls: string[], extr
 
   profile.offerings = raw.offerings
     .filter((offering) => offering.name.trim() && offering.evidence.trim().length >= 12 && crawled.has(offering.sourceUrl))
+    .filter((offering) => !containsInstructionOverride(`${offering.name}\n${offering.description}\n${offering.evidence}`))
     .map((offering) => ({
       value: {
         name: offering.name.trim(),

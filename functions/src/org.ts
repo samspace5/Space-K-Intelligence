@@ -1,6 +1,7 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
+import { INVITE_TTL_MS, inviteAcceptance } from "../../shared/src/invites";
 import { ROLES, type Role } from "../../shared/src/profile";
 import { canInvite, canManageTeam, canRemoveMember, removalKeepsOwner } from "../../shared/src/permissions";
 import { audit, callableOptions, db, parseInput, requireUser } from "./admin";
@@ -9,11 +10,19 @@ import { docIdSchema, membershipRole, orgIdSchema } from "./members";
 const displayNameSchema = z.string().trim().min(2).max(80);
 
 async function acceptPendingInvites(uid: string, email: string, displayName: string) {
-  if (!email) return [] as string[];
-  const invites = await db.collectionGroup("invites").where("email", "==", email).where("status", "==", "pending").limit(20).get();
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return [] as string[];
+  const invites = await db.collectionGroup("invites").where("email", "==", normalized).where("status", "==", "pending").limit(20).get();
   const joined: string[] = [];
   for (const invite of invites.docs) {
     const data = invite.data();
+    const expiresAt = typeof data.expiresAt?.toDate === "function" ? data.expiresAt.toDate() : null;
+    const decision = inviteAcceptance(String(data.status ?? ""), expiresAt, new Date());
+    if (decision === "expired") {
+      await invite.ref.set({ status: "expired", expiredAt: FieldValue.serverTimestamp() }, { merge: true });
+      continue;
+    }
+    if (decision !== "accept") continue;
     const orgId = String(data.orgId ?? "");
     const role = data.role as Role;
     if (!orgId || !ROLES.includes(role)) continue;
@@ -22,7 +31,7 @@ async function acceptPendingInvites(uid: string, email: string, displayName: str
     const batch = db.batch();
     batch.set(
       db.collection("organizations").doc(orgId).collection("members").doc(uid),
-      { role, email, displayName, status: "active", joinedAt: FieldValue.serverTimestamp() },
+      { role, email: normalized, displayName, status: "active", joinedAt: FieldValue.serverTimestamp() },
       { merge: true },
     );
     batch.set(
@@ -46,7 +55,7 @@ export const bootstrapUser = onCall(callableOptions(), async (request) => {
     { email: user.email, displayName, updatedAt: FieldValue.serverTimestamp() },
     { merge: true },
   );
-  const joined = await acceptPendingInvites(user.uid, user.email, displayName);
+  const joined = await acceptPendingInvites(user.uid, user.email ?? "", displayName);
   return { ok: true, joined };
 });
 
@@ -98,7 +107,7 @@ export const createOrganization = onCall(callableOptions(), async (request) => {
   });
   await batch.commit();
   await audit(orgRef.id, user.uid, "org.created", `Created ${input.name}.`);
-  await acceptPendingInvites(user.uid, user.email, displayName);
+  await acceptPendingInvites(user.uid, user.email ?? "", displayName);
   return { orgId: orgRef.id };
 });
 
@@ -120,6 +129,7 @@ export const inviteMember = onCall(callableOptions(), async (request) => {
     throw new HttpsError("already-exists", "That email already has a pending invite.");
   }
   const ref = db.collection("organizations").doc(input.orgId).collection("invites").doc();
+  const now = Date.now();
   await ref.set({
     email,
     role: input.role,
@@ -127,6 +137,7 @@ export const inviteMember = onCall(callableOptions(), async (request) => {
     orgId: input.orgId,
     invitedBy: user.uid,
     createdAt: FieldValue.serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(now + INVITE_TTL_MS),
   });
   await audit(input.orgId, user.uid, "member.invited", `Invite saved for ${email}. No email was sent.`);
   return { inviteId: ref.id, emailed: false };

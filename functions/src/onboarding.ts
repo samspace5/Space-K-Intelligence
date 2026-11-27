@@ -179,8 +179,9 @@ export const cancelProfileExtraction = onCall(callableOptions(), async (request)
 export const saveProfileDraft = onCall(callableOptions(), async (request) => {
   const user = requireUser(request);
   try {
+    const ids = parseInput(z.object({ orgId: orgIdSchema }), request.data ?? {});
+    await assertEditor(ids.orgId, user.uid);
     const input = parseInput(profileInput, request.data);
-    await assertEditor(input.orgId, user.uid);
     const orgRef = db.collection("organizations").doc(input.orgId);
     const org = await orgRef.get();
     if (!org.exists) throw new HttpsError("not-found", "That organisation was not found.");
@@ -216,8 +217,9 @@ export const saveProfileDraft = onCall(callableOptions(), async (request) => {
 export const confirmProfile = onCall(callableOptions(), async (request) => {
   const user = requireUser(request);
   try {
+    const ids = parseInput(z.object({ orgId: orgIdSchema }), request.data ?? {});
+    await assertEditor(ids.orgId, user.uid);
     const input = parseInput(profileInput, request.data);
-    await assertEditor(input.orgId, user.uid);
     const orgRef = db.collection("organizations").doc(input.orgId);
     const org = await orgRef.get();
     if (!org.exists) throw new HttpsError("not-found", "That organisation was not found.");
