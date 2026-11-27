@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.firebase/
+*.log
+.env
+.env.*
+!.env.example
+service-account*.json
+*-credentials.json
+.secret
+*.pem
+coverage/
+.DS_Store
+Thumbs.db
