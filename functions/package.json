@@ -1,0 +1,23 @@
+{
+  "name": "functions",
+  "private": true,
+  "version": "0.1.0",
+  "main": "lib/serve.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "esbuild src/serve.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/serve.js --external:firebase-admin --external:@google/genai --external:undici"
+  },
+  "dependencies": {
+    "@google/genai": "^1.21.0",
+    "firebase-admin": "^13.5.0",
+    "node-html-parser": "^7.0.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.6",
+    "esbuild": "^0.25.10",
+    "typescript": "^5.9.2"
+  }
+}
