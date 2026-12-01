@@ -7,6 +7,7 @@ dist/
 !.env.example
 !.env.development
 functions/lib/
+server/vercel-handler.js
 service-account*.json
 *-credentials.json
 .secret

@@ -7,7 +7,7 @@
     "node": "22"
   },
   "scripts": {
-    "build": "esbuild src/serve.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/serve.js --external:firebase-admin --external:@google/genai --external:undici"
+    "build": "node ../scripts/build-functions.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.21.0",

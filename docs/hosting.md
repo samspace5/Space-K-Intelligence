@@ -33,6 +33,8 @@ Firebase Spark is free and allows a normal Firebase project. Do not upgrade the 
 
 The browser never sees the Gemini key or the Firebase service account. Those are server variables. Variables that start with `VITE_` are baked into the website and are public.
 
+The callable route is `api/callables/[name].ts`. It loads `server/vercel-handler.js`, one ESM file that `npm run build` creates from `functions/src`. `firebase-admin` and `@google/genai` stay outside that file so Vercel installs them from the root package. `node-html-parser` and `zod` are bundled into the file, and they are root dependencies so the build can resolve them. The route must keep the `.js` extension on that import. This repository is ESM, and Vercel does not turn an extensionless TypeScript import into a bundled file.
+
 Profile extraction still runs inside the API request (`execution: "inline"`). There is no queue. If Gemini is not configured, the API stores the pages it could fetch and asks for a manual profile. It does not invent one, and it does not call Google.
 
 ## Run it on your computer

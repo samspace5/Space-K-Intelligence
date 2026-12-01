@@ -21,4 +21,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run functions:build
+      - run: npm run verify:api
       - run: npm run test:emulator
