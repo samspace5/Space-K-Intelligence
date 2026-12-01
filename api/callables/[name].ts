@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { handleNodeRequest } from "../../functions/src/node-handler";
+import { handleNodeRequest } from "../../server/vercel-handler.js";
 
 export const maxDuration = 120;
 

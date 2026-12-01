@@ -5,7 +5,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/callables/[name].ts": {
-      "maxDuration": 120
+      "maxDuration": 120,
+      "includeFiles": "server/vercel-handler.js"
     }
   }
 }
