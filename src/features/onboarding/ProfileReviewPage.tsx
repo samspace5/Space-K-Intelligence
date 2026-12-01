@@ -114,7 +114,7 @@ export function ProfileReviewPage() {
         }
       />
       {version.data?.extraction?.execution === "inline" ? (
-        <Banner>Cloud Tasks is not configured. The last extraction ran inside the server request.</Banner>
+        <Banner>This extraction ran inside the API request. There is no background queue.</Banner>
       ) : null}
       {running ? (
         <div className="mt-3 flex items-center justify-between gap-3">

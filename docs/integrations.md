@@ -14,4 +14,4 @@ Nothing in this list has been called.
 | Gmail | `GMAIL_CLIENT_ID` | Not connected. |
 | Microsoft 365 | `MICROSOFT_CLIENT_ID` | Not connected. |
 
-The integrations screen reads only whether each variable is non-empty. It reports `tested: false` in every case. Credentials stay in the server environment. Production should put `GEMINI_API_KEY` in Secret Manager rather than a committed file.
+The integrations screen reads only whether each variable is non-empty. It reports `tested: false` in every case. Credentials stay in the server environment: `functions/.env` on your computer, and Vercel environment variables in production. Spark has no Secret Manager. Do not commit the filled-in file, and do not copy these values into `VITE_` variables. If `GEMINI_API_KEY` or `GEMINI_MODEL` is empty, extraction does not call Gemini.

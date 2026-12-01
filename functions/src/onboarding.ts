@@ -1,5 +1,4 @@
 import { Timestamp, type DocumentReference, type DocumentSnapshot } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
 import {
   EXTRACTION_SYSTEM_INSTRUCTION,
@@ -15,8 +14,10 @@ import {
   type OrganizationProfile,
 } from "../../shared/src/index";
 import { canEditProfile } from "../../shared/src/permissions";
-import { audit, callableOptions, db, parseInput, requireUser } from "./admin";
+import { audit, db, parseInput, requireUser, type CallContext } from "./admin";
 import { combinedTextLength, crawlWebsite, type CrawlPage } from "./crawl";
+import { ApiError } from "./errors";
+import { readGeminiConfig } from "./gemini";
 import { membershipRole, orgIdSchema } from "./members";
 import { SsrfError } from "./ssrf";
 
@@ -26,26 +27,26 @@ const profileInput = z.object({
 });
 
 function userMessage(error: unknown): never {
-  if (error instanceof HttpsError) throw error;
-  if (error instanceof z.ZodError) throw new HttpsError("invalid-argument", error.issues[0]?.message ?? "That profile is not valid.");
+  if (error instanceof ApiError) throw error;
+  if (error instanceof z.ZodError) throw new ApiError("invalid-argument", error.issues[0]?.message ?? "That profile is not valid.");
   console.error("profile request failed", error instanceof Error ? error.name : "error");
-  throw new HttpsError("internal", "The request failed.");
+  throw new ApiError("internal", "The request failed.");
 }
 
 async function assertEditor(orgId: string, uid: string) {
   const role = await membershipRole(orgId, uid);
-  if (!canEditProfile(role)) throw new HttpsError("permission-denied", "Only an owner or admin can change the organisation profile.");
+  if (!canEditProfile(role)) throw new ApiError("permission-denied", "Only an owner or admin can change the organisation profile.");
   return role;
 }
 
-export const startProfileExtraction = onCall({ ...callableOptions(), timeoutSeconds: 120 }, async (request) => {
+export async function startProfileExtraction(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(z.object({ orgId: orgIdSchema }), request.data);
   try {
     await assertEditor(input.orgId, user.uid);
     const orgRef = db.collection("organizations").doc(input.orgId);
     const org = await orgRef.get();
-    if (!org.exists) throw new HttpsError("not-found", "That organisation was not found.");
+    if (!org.exists) throw new ApiError("not-found", "That organisation was not found.");
     const websiteUrl = String(org.data()?.websiteUrl ?? "");
     const recent = await orgRef.collection("jobs").orderBy("createdAt", "desc").limit(10).get();
     const hourAgo = Date.now() - 60 * 60 * 1000;
@@ -55,20 +56,20 @@ export const startProfileExtraction = onCall({ ...callableOptions(), timeoutSeco
       const millis = typeof created?.toMillis === "function" ? created.toMillis() : 0;
       return millis >= hourAgo;
     });
-    if (inHour.length >= 5) throw new HttpsError("resource-exhausted", "Too many profile extractions. Wait an hour and try again.");
+    if (inHour.length >= 5) throw new ApiError("resource-exhausted", "Too many profile extractions. Wait an hour and try again.");
     const running = extractions.find((doc) => {
       const data = doc.data();
       const started = typeof data.startedAt?.toMillis === "function" ? data.startedAt.toMillis() : 0;
       return data.status === "running" && Date.now() - started < 3 * 60 * 1000;
     });
-    if (running) throw new HttpsError("already-exists", "A profile extraction is already running.");
+    if (running) throw new ApiError("already-exists", "A profile extraction is already running.");
 
     const jobRef = orgRef.collection("jobs").doc();
     await jobRef.set({
       type: "profile_extraction",
       status: "running",
       execution: "inline",
-      executionNote: "Cloud Tasks is not configured. This job runs inside the function request.",
+      executionNote: "Profile extraction runs inside the API request. There is no background queue.",
       orgId: input.orgId,
       retryCount: 0,
       error: null,
@@ -163,20 +164,20 @@ export const startProfileExtraction = onCall({ ...callableOptions(), timeoutSeco
   } catch (error) {
     userMessage(error);
   }
-});
+}
 
-export const cancelProfileExtraction = onCall(callableOptions(), async (request) => {
+export async function cancelProfileExtraction(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(z.object({ orgId: orgIdSchema, jobId: orgIdSchema }), request.data);
   await assertEditor(input.orgId, user.uid);
   const ref = db.collection("organizations").doc(input.orgId).collection("jobs").doc(input.jobId);
   const snap = await ref.get();
-  if (!snap.exists || snap.data()?.status !== "running") throw new HttpsError("failed-precondition", "That extraction is not running.");
+  if (!snap.exists || snap.data()?.status !== "running") throw new ApiError("failed-precondition", "That extraction is not running.");
   await ref.set({ status: "cancelled", completedAt: Timestamp.now() }, { merge: true });
   return { ok: true };
-});
+}
 
-export const saveProfileDraft = onCall(callableOptions(), async (request) => {
+export async function saveProfileDraft(request: CallContext) {
   const user = requireUser(request);
   try {
     const ids = parseInput(z.object({ orgId: orgIdSchema }), request.data ?? {});
@@ -184,7 +185,7 @@ export const saveProfileDraft = onCall(callableOptions(), async (request) => {
     const input = parseInput(profileInput, request.data);
     const orgRef = db.collection("organizations").doc(input.orgId);
     const org = await orgRef.get();
-    if (!org.exists) throw new HttpsError("not-found", "That organisation was not found.");
+    if (!org.exists) throw new ApiError("not-found", "That organisation was not found.");
     const stored = await readProfile(orgRef, org.data()?.draftVersionId);
     const merged = mergeProfileEdit(stored, input.profile, new Date().toISOString());
     const existingDraft = org.data()?.draftVersionId;
@@ -212,9 +213,9 @@ export const saveProfileDraft = onCall(callableOptions(), async (request) => {
   } catch (error) {
     userMessage(error);
   }
-});
+}
 
-export const confirmProfile = onCall(callableOptions(), async (request) => {
+export async function confirmProfile(request: CallContext) {
   const user = requireUser(request);
   try {
     const ids = parseInput(z.object({ orgId: orgIdSchema }), request.data ?? {});
@@ -222,11 +223,11 @@ export const confirmProfile = onCall(callableOptions(), async (request) => {
     const input = parseInput(profileInput, request.data);
     const orgRef = db.collection("organizations").doc(input.orgId);
     const org = await orgRef.get();
-    if (!org.exists) throw new HttpsError("not-found", "That organisation was not found.");
+    if (!org.exists) throw new ApiError("not-found", "That organisation was not found.");
     const stored = await readProfile(orgRef, org.data()?.draftVersionId);
     const merged = acceptConfirmedProfile(mergeProfileEdit(stored, input.profile, new Date().toISOString()));
     const issues = profileIssues(merged);
-    if (issues.length > 0) throw new HttpsError("failed-precondition", issues[0] ?? "The profile is incomplete.");
+    if (issues.length > 0) throw new ApiError("failed-precondition", issues[0] ?? "The profile is incomplete.");
     const versionRef = org.data()?.draftVersionId
       ? orgRef.collection("profile").doc(String(org.data()?.draftVersionId))
       : orgRef.collection("profile").doc();
@@ -267,7 +268,7 @@ export const confirmProfile = onCall(callableOptions(), async (request) => {
   } catch (error) {
     userMessage(error);
   }
-});
+}
 
 async function readProfile(orgRef: DocumentReference, versionId: unknown): Promise<OrganizationProfile | null> {
   if (typeof versionId !== "string" || !versionId) return null;
@@ -333,14 +334,13 @@ async function storeDraft(args: {
 }
 
 async function runGemini(pages: CrawlPage[]) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
-  const model = process.env.GEMINI_MODEL?.trim() ?? "";
-  if (!apiKey || !model) return { kind: "not_configured" as const };
+  const config = readGeminiConfig(process.env);
+  if (!config) return { kind: "not_configured" as const };
   try {
     const { GoogleGenAI } = await import("@google/genai");
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey: config.apiKey });
     const response = await ai.models.generateContent({
-      model,
+      model: config.model,
       contents: buildExtractionUserText(pages.map((page) => ({ url: page.url, text: page.text }))),
       config: {
         systemInstruction: EXTRACTION_SYSTEM_INSTRUCTION,
@@ -350,7 +350,7 @@ async function runGemini(pages: CrawlPage[]) {
     });
     const parsed = modelOutputSchema.safeParse(JSON.parse(response.text ?? ""));
     if (!parsed.success) return { kind: "rejected" as const };
-    return { kind: "ok" as const, model, output: parsed.data };
+    return { kind: "ok" as const, model: config.model, output: parsed.data };
   } catch (error) {
     console.error("gemini extraction failed", error instanceof Error ? error.name : "error");
     return { kind: "rejected" as const };

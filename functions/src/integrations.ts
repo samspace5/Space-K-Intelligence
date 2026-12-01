@@ -1,7 +1,7 @@
-import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { canViewBilling } from "../../shared/src/permissions";
-import { callableOptions, parseInput, requireUser } from "./admin";
+import { parseInput, requireUser, type CallContext } from "./admin";
+import { ApiError } from "./errors";
 import { membershipRole, orgIdSchema } from "./members";
 
 const PROVIDERS = [
@@ -16,12 +16,12 @@ const PROVIDERS = [
   { id: "microsoft", label: "Microsoft 365", env: ["MICROSOFT_CLIENT_ID"] },
 ] as const;
 
-export const getIntegrationStatus = onCall(callableOptions(), async (request) => {
+export async function getIntegrationStatus(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(z.object({ orgId: orgIdSchema }), request.data);
   const role = await membershipRole(input.orgId, user.uid);
   if (!canViewBilling(role)) {
-    throw new HttpsError("permission-denied", "Only an owner or admin can view integration status.");
+    throw new ApiError("permission-denied", "Only an owner or admin can view integration status.");
   }
   return {
     scope: "deployment" as const,
@@ -33,4 +33,4 @@ export const getIntegrationStatus = onCall(callableOptions(), async (request) =>
       tested: false,
     })),
   };
-});
+}

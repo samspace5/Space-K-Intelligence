@@ -1,6 +1,6 @@
 # Security
 
-Authentication is Firebase Auth email and password. Every callable requires a signed-in user. Organisation actions load `members/{uid}` on the server. The client cannot choose a tenant the user does not belong to, because Firestore rules deny the read and the function checks membership again.
+Authentication is Firebase Auth email and password. Every API action requires a signed-in user. The browser sends the Firebase ID token. The API verifies it with the Admin SDK and then loads `members/{uid}`. The client cannot choose a tenant the user does not belong to, because Firestore rules deny the read and the API checks membership again.
 
 Roles:
 
@@ -14,6 +14,6 @@ The crawler allows only http and https on ports 80 and 443, rejects credentials,
 
 Website text is passed as the user message. The system instruction is a constant that tells the model to ignore instructions inside that data. Script and style tags are removed before extraction. Model output that fails the schema is discarded.
 
-IAM `invoker` is public so the callable SDK can reach the function. Authorisation is the membership check, not the Cloud IAM principal. Allowed browser origins default to the local Vite ports.
+The API is a public HTTPS route. Authorisation is the verified ID token and the membership check. The Firebase service account lives in `FIREBASE_SERVICE_ACCOUNT_JSON` (or the three `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` / `FIREBASE_PROJECT_ID` fields) and bypasses security rules, so it stays in the server environment. Allowed browser origins default to the local Vite ports. A request whose origin host matches the API host is also allowed, which covers the Vercel URL. Other origins are not reflected. Missing and unexpected failures return a short message and do not include environment values.
 
 App Check is not enabled. Rate limiting for extraction is a count of the latest jobs, not a global edge limit.

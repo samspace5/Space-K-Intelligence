@@ -1,36 +1,50 @@
-import { initializeApp, getApps } from "firebase-admin/app";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { z } from "zod";
+import { resolveAdminConfig } from "./credentials";
+import { ApiError } from "./errors";
 
-if (getApps().length === 0) initializeApp();
+export function initAdmin() {
+  if (getApps().length > 0) return;
+  const config = resolveAdminConfig(process.env);
+  if (config.mode === "emulator") {
+    initializeApp({ projectId: config.projectId });
+    return;
+  }
+  if (config.mode === "service-account") {
+    initializeApp({
+      credential: cert({
+        projectId: config.projectId,
+        clientEmail: config.clientEmail,
+        privateKey: config.privateKey,
+      }),
+      projectId: config.projectId,
+    });
+    return;
+  }
+  throw new Error("Firebase Admin credentials are missing. Set FIREBASE_SERVICE_ACCOUNT_JSON on the server.");
+}
+
+initAdmin();
 
 export const db = getFirestore();
 export const adminAuth = getAuth();
 
-export function callableOptions() {
-  const fromEnv = (process.env.ALLOWED_ORIGINS ?? "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-  return {
-    timeoutSeconds: 120,
-    memory: "512MiB" as const,
-    invoker: "public" as const,
-    cors: fromEnv.length > 0 ? fromEnv : ["http://127.0.0.1:5173", "http://localhost:5173"],
-  };
-}
+export type CallContext = {
+  auth?: { uid: string; token: { email?: string } };
+  data: unknown;
+};
 
-export function requireUser(request: CallableRequest) {
-  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in required.");
+export function requireUser(request: CallContext) {
+  if (!request.auth?.uid) throw new ApiError("unauthenticated", "Sign in required.");
   const email = (request.auth.token.email ?? "").toLowerCase();
   return { uid: request.auth.uid, email };
 }
 
 export function parseInput<T>(schema: z.ZodType<T>, data: unknown): T {
   const parsed = schema.safeParse(data);
-  if (!parsed.success) throw new HttpsError("invalid-argument", parsed.error.issues[0]?.message ?? "That input is not valid.");
+  if (!parsed.success) throw new ApiError("invalid-argument", parsed.error.issues[0]?.message ?? "That input is not valid.");
   return parsed.data;
 }
 

@@ -99,7 +99,7 @@ describe("storage rules", () => {
   it("blocks authenticated and signed-out access", async () => {
     const signedIn = testEnv.authenticatedContext(userA).storage();
     const signedOut = testEnv.unauthenticatedContext().storage();
-    await assertFails(signedIn.ref(`organizations/${orgA}/file.txt`).putString("secret"));
-    await assertFails(signedOut.ref(`organizations/${orgB}/file.txt`).putString("secret"));
+    await assertFails(Promise.resolve(signedIn.ref(`organizations/${orgA}/file.txt`).putString("secret")));
+    await assertFails(Promise.resolve(signedOut.ref(`organizations/${orgB}/file.txt`).putString("secret")));
   });
 });

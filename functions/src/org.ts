@@ -1,10 +1,10 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { z } from "zod";
 import { INVITE_TTL_MS, inviteAcceptance } from "../../shared/src/invites";
 import { ROLES, type Role } from "../../shared/src/profile";
 import { canInvite, canManageTeam, canRemoveMember, removalKeepsOwner } from "../../shared/src/permissions";
-import { audit, callableOptions, db, parseInput, requireUser } from "./admin";
+import { audit, db, parseInput, requireUser, type CallContext } from "./admin";
+import { ApiError } from "./errors";
 import { docIdSchema, membershipRole, orgIdSchema } from "./members";
 
 const displayNameSchema = z.string().trim().min(2).max(80);
@@ -47,7 +47,7 @@ async function acceptPendingInvites(uid: string, email: string, displayName: str
   return joined;
 }
 
-export const bootstrapUser = onCall(callableOptions(), async (request) => {
+export async function bootstrapUser(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(z.object({ displayName: displayNameSchema.optional() }), request.data ?? {});
   const displayName = input.displayName || user.email || "Member";
@@ -57,9 +57,9 @@ export const bootstrapUser = onCall(callableOptions(), async (request) => {
   );
   const joined = await acceptPendingInvites(user.uid, user.email ?? "", displayName);
   return { ok: true, joined };
-});
+}
 
-export const createOrganization = onCall(callableOptions(), async (request) => {
+export async function createOrganization(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(
     z.object({
@@ -73,10 +73,10 @@ export const createOrganization = onCall(callableOptions(), async (request) => {
   try {
     website = new URL(input.websiteUrl);
   } catch {
-    throw new HttpsError("invalid-argument", "Enter an http or https URL.");
+    throw new ApiError("invalid-argument", "Enter an http or https URL.");
   }
   if (website.protocol !== "http:" && website.protocol !== "https:") {
-    throw new HttpsError("invalid-argument", "Enter an http or https URL.");
+    throw new ApiError("invalid-argument", "Enter an http or https URL.");
   }
   const displayName = input.displayName || user.email || "Owner";
   const orgRef = db.collection("organizations").doc();
@@ -109,9 +109,9 @@ export const createOrganization = onCall(callableOptions(), async (request) => {
   await audit(orgRef.id, user.uid, "org.created", `Created ${input.name}.`);
   await acceptPendingInvites(user.uid, user.email ?? "", displayName);
   return { orgId: orgRef.id };
-});
+}
 
-export const inviteMember = onCall(callableOptions(), async (request) => {
+export async function inviteMember(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(
     z.object({
@@ -122,11 +122,11 @@ export const inviteMember = onCall(callableOptions(), async (request) => {
     request.data,
   );
   const actor = await membershipRole(input.orgId, user.uid);
-  if (!canInvite(actor, input.role)) throw new HttpsError("permission-denied", "You cannot invite that role.");
+  if (!canInvite(actor, input.role)) throw new ApiError("permission-denied", "You cannot invite that role.");
   const email = input.email.toLowerCase();
   const pending = await db.collection("organizations").doc(input.orgId).collection("invites").where("status", "==", "pending").limit(50).get();
   if (pending.docs.some((doc) => doc.data().email === email)) {
-    throw new HttpsError("already-exists", "That email already has a pending invite.");
+    throw new ApiError("already-exists", "That email already has a pending invite.");
   }
   const ref = db.collection("organizations").doc(input.orgId).collection("invites").doc();
   const now = Date.now();
@@ -141,37 +141,37 @@ export const inviteMember = onCall(callableOptions(), async (request) => {
   });
   await audit(input.orgId, user.uid, "member.invited", `Invite saved for ${email}. No email was sent.`);
   return { inviteId: ref.id, emailed: false };
-});
+}
 
-export const revokeInvite = onCall(callableOptions(), async (request) => {
+export async function revokeInvite(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(z.object({ orgId: orgIdSchema, inviteId: docIdSchema }), request.data);
   const actor = await membershipRole(input.orgId, user.uid);
-  if (!canManageTeam(actor)) throw new HttpsError("permission-denied", "Only an owner or admin can revoke an invite.");
+  if (!canManageTeam(actor)) throw new ApiError("permission-denied", "Only an owner or admin can revoke an invite.");
   const ref = db.collection("organizations").doc(input.orgId).collection("invites").doc(input.inviteId);
   const snap = await ref.get();
-  if (!snap.exists || snap.data()?.status !== "pending") throw new HttpsError("not-found", "That invite is not pending.");
+  if (!snap.exists || snap.data()?.status !== "pending") throw new ApiError("not-found", "That invite is not pending.");
   await ref.set({ status: "revoked", revokedBy: user.uid, revokedAt: FieldValue.serverTimestamp() }, { merge: true });
   await audit(input.orgId, user.uid, "invite.revoked", "A pending invite was revoked.");
   return { ok: true };
-});
+}
 
-export const removeMember = onCall(callableOptions(), async (request) => {
+export async function removeMember(request: CallContext) {
   const user = requireUser(request);
   const input = parseInput(z.object({ orgId: orgIdSchema, memberId: z.string().min(1).max(128) }), request.data);
   const actor = await membershipRole(input.orgId, user.uid);
   const targetSnap = await db.collection("organizations").doc(input.orgId).collection("members").doc(input.memberId).get();
   const targetRole = targetSnap.data()?.role as Role | undefined;
-  if (!targetSnap.exists || !targetRole || !ROLES.includes(targetRole)) throw new HttpsError("not-found", "That member was not found.");
+  if (!targetSnap.exists || !targetRole || !ROLES.includes(targetRole)) throw new ApiError("not-found", "That member was not found.");
   if (!canRemoveMember(actor, targetRole, user.uid === input.memberId)) {
-    throw new HttpsError("permission-denied", "You cannot remove that member.");
+    throw new ApiError("permission-denied", "You cannot remove that member.");
   }
   const owners = await db.collection("organizations").doc(input.orgId).collection("members").where("role", "==", "owner").get();
-  if (!removalKeepsOwner(owners.size, targetRole)) throw new HttpsError("failed-precondition", "The last owner cannot be removed.");
+  if (!removalKeepsOwner(owners.size, targetRole)) throw new ApiError("failed-precondition", "The last owner cannot be removed.");
   const batch = db.batch();
   batch.delete(targetSnap.ref);
   batch.delete(db.collection("users").doc(input.memberId).collection("memberships").doc(input.orgId));
   await batch.commit();
   await audit(input.orgId, user.uid, "member.removed", "A member was removed.");
   return { ok: true };
-});
+}

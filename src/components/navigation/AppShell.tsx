@@ -103,7 +103,7 @@ export function AppShell() {
     <div className="min-h-svh bg-bg text-ink">
       {useEmulators ? (
         <div className="border-b border-warning bg-bg-secondary px-4 py-1.5 text-xs text-warning">
-          Local Firebase emulators. Records on this screen are not production data.
+          Local emulators and local API. Records on this screen are not production data.
         </div>
       ) : null}
       <div className="flex min-h-svh">

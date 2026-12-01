@@ -6,13 +6,12 @@ Implemented: app shell and design tokens, email authentication, organisation cre
 
 Not done, and not simulated:
 
-- A deployed Firebase project
-- Cloud Tasks and Cloud Scheduler
-- Secret Manager binding
+- A deployed Firebase or Vercel project. Setup is documented in `docs/hosting.md`. The API is written for Vercel Functions so it can stay on Firebase Spark. Nobody has created those accounts from this repository.
+- Cloud Tasks and Cloud Scheduler. Extraction stays inside the API request.
 - Playwright end-to-end tests
-- A live Gemini extraction. The sanitizer is unit-tested, and a real crawl stores page excerpts, but no model call has been made because `GEMINI_API_KEY` and `GEMINI_MODEL` are unset
+- A live Gemini extraction. The sanitizer is unit-tested, and a real crawl stores page excerpts, but no model call is made unless both `GEMINI_API_KEY` and `GEMINI_MODEL` are set. There is no mock profile.
 
-Emulator tests cover Firestore rules, Storage rules, cross-organisation callables, role differences, and invite join, mismatch, reuse, and expiry. Run them with `npm run test:emulator`. They use a separate emulator suite so they do not wipe the app on ports 8080 and 9099.
+Emulator tests cover Firestore rules, Storage rules, cross-organisation API calls, role differences, and invite join, mismatch, reuse, and expiry. Run them with `npm run test:emulator`. They start Auth, Firestore, and Storage on their own ports and call the local API. They do not wipe the app on ports 8080 and 9099.
 
 ## Phase 2
 

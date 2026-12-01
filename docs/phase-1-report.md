@@ -2,6 +2,8 @@
 
 Date: 27 November 2026. Phase 1 is not closed. Tenant isolation and invite behaviour passed in the emulator. Live Gemini extraction has not run.
 
+The API has since moved off Cloud Functions onto Vercel, because Spark cannot deploy functions. The behaviour described below is the same. Current setup is in `docs/hosting.md`. This file is the record of the November test run.
+
 ## Branch
 
 `phase-1-foundation` on https://github.com/samspace5/Space-K-Intelligence

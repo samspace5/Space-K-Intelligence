@@ -3,7 +3,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const projectId = "demo-space-k-intelligence";
-const functionsOrigin = "http://127.0.0.1:15001/demo-space-k-intelligence/us-central1";
+const apiOrigin = process.env.API_ORIGIN ?? "http://127.0.0.1:18787";
 const authOrigin = "http://127.0.0.1:19099";
 const password = "isolation-pass";
 
@@ -25,7 +25,7 @@ async function signUp(email: string): Promise<Account> {
 }
 
 async function call(name: string, token: string, data: unknown) {
-  const response = await fetch(`${functionsOrigin}/${name}`, {
+  const response = await fetch(`${apiOrigin}/api/callables/${name}`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify({ data }),
